@@ -6,15 +6,28 @@ import {
   Badge,
   Button,
   Alert,
-  Spinner
+  Spinner,
+  Form,
+  Col,
+  Row,
+  OverlayTrigger,
+  Tooltip,
+  Modal
 } from 'react-bootstrap';
 
-import { FaTrash } from 'react-icons/fa';
+import { FaTrash, FaPlus } from 'react-icons/fa';
+import { FaMagnifyingGlass } from 'react-icons/fa6';
+import Search from '../components/Search';
 
 function Instituicoes() {
   const [instituicoes, setInstituicoes] = useState([]);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState('');
+  const [busca, setBusca] = useState('');
+  const [termoBusca, setTermoBusca] = useState('');
+  const [showAdicionar, setShowAdicionar] = useState(false);
+  
+  
 
   // Busca as instituições na API
   useEffect(() => {
@@ -31,7 +44,9 @@ function Instituicoes() {
       })
       .catch((error) => {
         console.error('Erro ao buscar instituições:', error);
-        setErro('Não foi possível carregar as instituições. Verifique se a API está funcionando.');
+        setErro(
+          'Não foi possível carregar as instituições. Verifique se a API está funcionando.'
+        );
       })
       .finally(() => {
         setCarregando(false);
@@ -41,9 +56,59 @@ function Instituicoes() {
   // Organiza o ranking das 10 instituições com mais matrículas
   const ranking = useMemo(() => {
     return [...instituicoes]
-      .sort((a, b) => Number(b.qt_mat_bas) - Number(a.qt_mat_bas))
+      .sort(
+        (a, b) =>
+          Number(b.qt_mat_bas) - Number(a.qt_mat_bas)
+      )
       .slice(0, 10);
   }, [instituicoes]);
+
+  // Filtra instituições pelo nome ou município
+  const instituicoesFiltradas = instituicoes.filter((instituicao) => {
+    return (
+      instituicao.no_entidade.toLowerCase().includes(termoBusca.toLowerCase()) ||
+      instituicao.no_municipio.toLowerCase().includes(termoBusca.toLowerCase())
+    );
+  });
+
+  // Executa a pesquisa
+  const buscarHandleClick = () => {
+    setTermoBusca(busca);
+  };
+
+
+  const handleShowAdicionar = () => {
+  setShowAdicionar(!showAdicionar);
+};
+
+
+const adicionarHandleClick = (dados) => {
+  fetch('http://localhost:5000/instituicoesensino', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      ...dados,
+      qt_mat_bas: Number(dados.qt_mat_bas),
+    }),
+  })
+    .then((response) => {
+      if (!response.ok) {
+        throw new Error('Não foi possível cadastrar a instituição.');
+      }
+
+      return response.json();
+    })
+    .then((criada) => {
+      setInstituicoes((anteriores) => [...anteriores, criada]);
+      setShowAdicionar(false);
+    })
+    .catch((error) => {
+      console.error('Erro ao cadastrar instituição:', error);
+      window.alert('Não foi possível cadastrar a instituição.');
+    });
+};
 
   // Remove uma instituição pelo ID
   const removerHandleClick = (id) => {
@@ -56,16 +121,17 @@ function Instituicoes() {
     }
 
     fetch(`http://localhost:5000/instituicoesensino/${id}`, {
-      method: 'DELETE'
+      method: 'DELETE',
     })
       .then((response) => {
         if (!response.ok) {
           throw new Error('Não foi possível excluir a instituição.');
         }
 
-        // Atualiza a tabela somente após a confirmação da API
         setInstituicoes((anteriores) =>
-          anteriores.filter((instituicao) => instituicao.id !== id)
+          anteriores.filter(
+            (instituicao) => instituicao.id !== id
+          )
         );
       })
       .catch((error) => {
@@ -94,6 +160,47 @@ function Instituicoes() {
         na educação básica, conforme o Censo Escolar 2025.
       </p>
 
+      
+      <Row className="pt-4 mb-4">
+        <Col xs={10} lg={10}>
+          <Form.Control
+            type="text"
+            placeholder="Pesquisar instituição ou município..."
+            value={busca}
+            onChange={(event) => setBusca(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                buscarHandleClick();
+              }
+            }}
+          />
+        </Col>
+
+        <Col xs={2} lg={2} className="d-flex gap-2">
+        
+
+        
+        <OverlayTrigger
+          placement="top"
+          overlay={<Tooltip>Buscar</Tooltip>}
+        >
+          <Button onClick={buscarHandleClick}>
+            <FaMagnifyingGlass />
+          </Button>
+        </OverlayTrigger>
+
+          <OverlayTrigger
+            placement="top"
+            overlay={<Tooltip>Adicionar</Tooltip>}
+          >
+            <Button onClick={handleShowAdicionar}>
+              <FaPlus />
+            </Button>
+          </OverlayTrigger>
+        </Col>
+      </Row>
+
       {erro && (
         <Alert variant="danger">
           {erro}
@@ -114,38 +221,51 @@ function Instituicoes() {
           </thead>
 
           <tbody>
-            {ranking.map((instituicao, index) => (
-              <tr key={instituicao.id}>
-                <td>
-                  <Badge bg="primary">
-                    {index + 1}º
-                  </Badge>
-                </td>
+            {(termoBusca ? instituicoesFiltradas : ranking).map(
+              (instituicao, index) => (
+                <tr key={instituicao.id}>
+                  <td>
+                    <Badge bg="primary">
+                      {index + 1}º
+                    </Badge>
+                  </td>
 
-                <td>{instituicao.no_entidade}</td>
-                <td>{instituicao.no_municipio}</td>
-                <td>{instituicao.sg_uf}</td>
+                  <td>{instituicao.no_entidade}</td>
+                  <td>{instituicao.no_municipio}</td>
+                  <td>{instituicao.sg_uf}</td>
 
-                <td>
-                  {Number(instituicao.qt_mat_bas).toLocaleString('pt-BR')}
-                </td>
+                  <td>
+                    {Number(instituicao.qt_mat_bas).toLocaleString('pt-BR')}
+                  </td>
 
-                <td className="text-center">
-                  <Button
-                    variant="outline-danger"
-                    size="sm"
-                    title="Excluir instituição"
-                    aria-label={`Excluir ${instituicao.no_entidade}`}
-                    onClick={() => removerHandleClick(instituicao.id)}
-                  >
-                    <FaTrash />
-                  </Button>
-                </td>
-              </tr>
-            ))}
+                  <td className="text-center">
+                    <Button
+                      variant="outline-danger"
+                      size="sm"
+                      title="Excluir instituição"
+                      aria-label={`Excluir ${instituicao.no_entidade}`}
+                      onClick={() => removerHandleClick(instituicao.id)}
+                    >
+                      <FaTrash />
+                    </Button>
+                  </td>
+                </tr>
+              )
+            )}
           </tbody>
         </Table>
       )}
+  <Modal show={showAdicionar} onHide={handleShowAdicionar}>
+  <Modal.Header closeButton>
+    <Modal.Title>Adicionar instituição</Modal.Title>
+  </Modal.Header>
+
+  <Modal.Body>
+    <Search onSubmit={adicionarHandleClick} />
+  </Modal.Body>
+  </Modal>
+
+  
     </Container>
   );
 }

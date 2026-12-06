@@ -1,23 +1,18 @@
-
-import { Routes, Route } from 'react-router-dom';
-
-import Menu from './components/Navbar';
+import { BrowserRouter, Route, Routes } from 'react-router';
 import Home from './views/Home';
+import MainLayout from './layouts/MainLayout';
 import Instituicoes from './views/Instituicoes';
 
 function App() {
   return (
-    <>
-      <Menu />
-
+    <BrowserRouter>
       <Routes>
-        <Route path="/" element={<Home />} />
-        <Route
-          path="/instituicoes"
-          element={<Instituicoes />}
-        />
+        <Route path="/" element={<MainLayout />}>
+          <Route index element={<Home />} />
+          <Route path="/instituicoesensino" element={<Instituicoes />} />
+        </Route>
       </Routes>
-    </>
+    </BrowserRouter>
   );
 }
 
