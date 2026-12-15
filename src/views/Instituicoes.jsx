@@ -12,10 +12,10 @@ import {
   Row,
   OverlayTrigger,
   Tooltip,
-  Modal
+  Modal,
 } from 'react-bootstrap';
 
-import { FaTrash, FaPlus } from 'react-icons/fa';
+import { FaTrash, FaPlus, FaEdit } from 'react-icons/fa';
 import { FaMagnifyingGlass } from 'react-icons/fa6';
 import Search from '../components/Search';
 
@@ -25,11 +25,10 @@ function Instituicoes() {
   const [erro, setErro] = useState('');
   const [busca, setBusca] = useState('');
   const [termoBusca, setTermoBusca] = useState('');
-  const [showAdicionar, setShowAdicionar] = useState(false);
-  
-  
+  const [showModal, setShowModal] = useState(false);
+  const [instituicaoEditando, setInstituicaoEditando] = useState(null);
 
-  // Busca as instituições na API
+  // Busca as instituições na API.
   useEffect(() => {
     fetch('http://localhost:5000/instituicoesensino')
       .then((response) => {
@@ -53,17 +52,16 @@ function Instituicoes() {
       });
   }, []);
 
-  // Organiza o ranking das 10 instituições com mais matrículas
+  // Organiza o ranking das 10 instituições com mais matrículas.
   const ranking = useMemo(() => {
     return [...instituicoes]
       .sort(
-        (a, b) =>
-          Number(b.qt_mat_bas) - Number(a.qt_mat_bas)
+        (a, b) => Number(b.qt_mat_bas) - Number(a.qt_mat_bas)
       )
       .slice(0, 10);
   }, [instituicoes]);
 
-  // Filtra instituições pelo nome ou município
+  // Filtra instituições pelo nome ou município.
   const instituicoesFiltradas = instituicoes.filter((instituicao) => {
     return (
       instituicao.no_entidade.toLowerCase().includes(termoBusca.toLowerCase()) ||
@@ -71,46 +69,120 @@ function Instituicoes() {
     );
   });
 
-  // Executa a pesquisa
+  // Executa a pesquisa.
   const buscarHandleClick = () => {
     setTermoBusca(busca);
   };
 
+  // Abre o modal para cadastrar uma instituição.
+  const abrirModalAdicionar = () => {
+    setInstituicaoEditando(null);
+    setShowModal(true);
+  };
 
-  const handleShowAdicionar = () => {
-  setShowAdicionar(!showAdicionar);
-};
+  // Abre o modal preenchido com os dados da instituição selecionada.
+  const abrirModalEdicao = (instituicao) => {
+    setInstituicaoEditando(instituicao);
+    setShowModal(true);
+  };
 
+  // Fecha o modal e limpa a instituição selecionada.
+  const fecharModal = () => {
+    setShowModal(false);
+    setInstituicaoEditando(null);
+  };
 
-const adicionarHandleClick = (dados) => {
-  fetch('http://localhost:5000/instituicoesensino', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      ...dados,
+  // Prepara os dados do formulário para enviar à API.
+  const transformarDadosDTO = (dados) => {
+    return {
+      no_entidade: dados.no_entidade,
+      co_entidade: Number(dados.co_entidade),
+      no_uf: dados.no_uf,
+      sg_uf: dados.sg_uf,
+      co_uf: Number(dados.co_uf),
+      no_municipio: dados.no_municipio,
+      co_municipio: Number(dados.co_municipio),
+      nu_ano_censo: Number(dados.nu_ano_censo),
       qt_mat_bas: Number(dados.qt_mat_bas),
-    }),
-  })
-    .then((response) => {
+    };
+  };
+
+  // Cadastra uma instituição na API.
+  const adicionarHandleClick = async (dados) => {
+    const instituicao = transformarDadosDTO(dados);
+
+    try {
+      const response = await fetch(
+        'http://localhost:5000/instituicoesensino',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(instituicao),
+        }
+      );
+
       if (!response.ok) {
         throw new Error('Não foi possível cadastrar a instituição.');
       }
 
-      return response.json();
-    })
-    .then((criada) => {
+      const criada = await response.json();
+
       setInstituicoes((anteriores) => [...anteriores, criada]);
-      setShowAdicionar(false);
-    })
-    .catch((error) => {
+      fecharModal();
+    } catch (error) {
       console.error('Erro ao cadastrar instituição:', error);
       window.alert('Não foi possível cadastrar a instituição.');
-    });
-};
+    }
+  };
 
-  // Remove uma instituição pelo ID
+  // Atualiza uma instituição existente na API.
+  const editarHandleClick = async (dados) => {
+    if (!instituicaoEditando) {
+      return;
+    }
+
+    const dadosAtualizados = {
+      // Preserva os campos originais que não fazem parte do formulário.
+      ...instituicaoEditando,
+      ...transformarDadosDTO(dados),
+    };
+
+    try {
+      const response = await fetch(
+        `http://localhost:5000/instituicoesensino/${instituicaoEditando.id}`,
+        {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(dadosAtualizados),
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error('Não foi possível atualizar a instituição.');
+      }
+
+      const atualizada = await response.json();
+
+      setInstituicoes((anteriores) =>
+        anteriores.map((instituicao) =>
+          instituicao.id === instituicaoEditando.id
+            ? atualizada
+            : instituicao
+        )
+      );
+
+      fecharModal();
+    } catch (error) {
+      console.error('Erro ao atualizar instituição:', error);
+      window.alert('Não foi possível atualizar a instituição.');
+    }
+  };
+
+  // Remove uma instituição pelo ID.
   const removerHandleClick = (id) => {
     const confirmar = window.confirm(
       'Tem certeza de que deseja excluir esta instituição?'
@@ -129,9 +201,7 @@ const adicionarHandleClick = (dados) => {
         }
 
         setInstituicoes((anteriores) =>
-          anteriores.filter(
-            (instituicao) => instituicao.id !== id
-          )
+          anteriores.filter((instituicao) => instituicao.id !== id)
         );
       })
       .catch((error) => {
@@ -160,7 +230,6 @@ const adicionarHandleClick = (dados) => {
         na educação básica, conforme o Censo Escolar 2025.
       </p>
 
-      
       <Row className="pt-4 mb-4">
         <Col xs={10} lg={10}>
           <Form.Control
@@ -178,23 +247,20 @@ const adicionarHandleClick = (dados) => {
         </Col>
 
         <Col xs={2} lg={2} className="d-flex gap-2">
-        
-
-        
-        <OverlayTrigger
-          placement="top"
-          overlay={<Tooltip>Buscar</Tooltip>}
-        >
-          <Button onClick={buscarHandleClick}>
-            <FaMagnifyingGlass />
-          </Button>
-        </OverlayTrigger>
+          <OverlayTrigger
+            placement="top"
+            overlay={<Tooltip>Buscar</Tooltip>}
+          >
+            <Button onClick={buscarHandleClick}>
+              <FaMagnifyingGlass />
+            </Button>
+          </OverlayTrigger>
 
           <OverlayTrigger
             placement="top"
             overlay={<Tooltip>Adicionar</Tooltip>}
           >
-            <Button onClick={handleShowAdicionar}>
+            <Button onClick={abrirModalAdicionar}>
               <FaPlus />
             </Button>
           </OverlayTrigger>
@@ -239,15 +305,27 @@ const adicionarHandleClick = (dados) => {
                   </td>
 
                   <td className="text-center">
-                    <Button
-                      variant="outline-danger"
-                      size="sm"
-                      title="Excluir instituição"
-                      aria-label={`Excluir ${instituicao.no_entidade}`}
-                      onClick={() => removerHandleClick(instituicao.id)}
-                    >
-                      <FaTrash />
-                    </Button>
+                    <div className="d-flex justify-content-center gap-2">
+                      <Button
+                        variant="outline-primary"
+                        size="sm"
+                        title="Editar instituição"
+                        aria-label={`Editar ${instituicao.no_entidade}`}
+                        onClick={() => abrirModalEdicao(instituicao)}
+                      >
+                        <FaEdit />
+                      </Button>
+
+                      <Button
+                        variant="outline-danger"
+                        size="sm"
+                        title="Excluir instituição"
+                        aria-label={`Excluir ${instituicao.no_entidade}`}
+                        onClick={() => removerHandleClick(instituicao.id)}
+                      >
+                        <FaTrash />
+                      </Button>
+                    </div>
                   </td>
                 </tr>
               )
@@ -255,17 +333,34 @@ const adicionarHandleClick = (dados) => {
           </tbody>
         </Table>
       )}
-  <Modal show={showAdicionar} onHide={handleShowAdicionar}>
-  <Modal.Header closeButton>
-    <Modal.Title>Adicionar instituição</Modal.Title>
-  </Modal.Header>
 
-  <Modal.Body>
-    <Search onSubmit={adicionarHandleClick} />
-  </Modal.Body>
-  </Modal>
+      <Modal show={showModal} onHide={fecharModal}>
+        <Modal.Header closeButton>
+          <Modal.Title>
+            {instituicaoEditando
+              ? 'Editar instituição'
+              : 'Adicionar instituição'}
+          </Modal.Title>
+        </Modal.Header>
 
-  
+        <Modal.Body>
+          <Search
+            key={instituicaoEditando?.id ?? 'nova-instituicao'}
+            initialData={instituicaoEditando}
+            onCancel={fecharModal}
+            submitLabel={
+              instituicaoEditando
+                ? 'Salvar alterações'
+                : 'Cadastrar instituição'
+            }
+            onSubmit={
+              instituicaoEditando
+                ? editarHandleClick
+                : adicionarHandleClick
+            }
+          />
+        </Modal.Body>
+      </Modal>
     </Container>
   );
 }
